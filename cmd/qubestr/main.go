@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"log"
 	"net/http"
@@ -73,20 +72,13 @@ func main() {
 	relay.Info.Name = "Qubestr: A Specialized Nostr Relay for HyperQube Network"
 	relay.Info.Description = "Supports HyperQube's custom events (kinds 33321 and 3333) for managing HyperQube nodes."
 	relay.Info.PubKey = getEnv("RELAY_ADMIN_PUBKEY", "")
-	relay.Info.SupportedNIPs = []any{1, 11, 33, 42}
-
-	// Authentication (NIP-42)
-	relay.OnConnect = append(relay.OnConnect, func(ctx context.Context) {
-		khatru.RequestAuth(ctx)
-	})
+	relay.Info.SupportedNIPs = []any{1, 11, 33}
 
 	relay.RejectEvent = append(relay.RejectEvent,
 		handlers.ValidateKind,
 		handlers.ValidateHyperSignalEvent,
-		handlers.ValidateQubeManagerEvent,
+		handlers.ValidateActionAckEvent,
 	)
-
-	relay.RejectFilter = append(relay.RejectFilter, handlers.RequireAuth)
 
 	mux := relay.Router()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
