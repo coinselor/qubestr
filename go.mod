@@ -1,12 +1,13 @@
 module github.com/coinselor/qubestr
 
-go 1.24.4
+go 1.25.4
 
 require (
 	github.com/fiatjaf/eventstore v0.17.1
 	github.com/fiatjaf/khatru v0.18.2
+	github.com/hypercore-one/hyperqube-events v0.1.0
 	github.com/joho/godotenv v1.5.1
-	github.com/nbd-wtf/go-nostr v0.51.12
+	github.com/nbd-wtf/go-nostr v0.52.3
 )
 
 require (
@@ -43,6 +44,7 @@ require (
 	github.com/valyala/fasthttp v1.59.0 // indirect
 	golang.org/x/arch v0.16.0 // indirect
 	golang.org/x/exp v0.0.0-20250305212735-054e65f0b394 // indirect
+	golang.org/x/mod v0.24.0 // indirect
 	golang.org/x/net v0.37.0 // indirect
 	golang.org/x/sys v0.32.0 // indirect
 )

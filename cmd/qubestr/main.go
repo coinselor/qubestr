@@ -4,58 +4,33 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
-	"strconv"
 
+	"github.com/coinselor/qubestr/internal/config"
 	"github.com/coinselor/qubestr/internal/handlers"
 	"github.com/fiatjaf/eventstore/postgresql"
 	"github.com/fiatjaf/khatru"
-	"github.com/joho/godotenv"
 )
 
-func init() {
-	godotenv.Load()
-}
-
-func getEnv(key, defaultVal string) string {
-	if val, ok := os.LookupEnv(key); ok {
-		return val
-	}
-	return defaultVal
-}
-
 func main() {
+	cfg := config.Load()
+
 	relay := khatru.NewRelay()
 
 	dbURL := fmt.Sprintf(
 		"postgresql://%s:%s@%s:%s/%s?sslmode=%s",
-		getEnv("DB_USER", "postgres"),
-		getEnv("DB_PASSWORD", "postgres"),
-		getEnv("DB_HOST", "localhost"),
-		getEnv("DB_PORT", "5432"),
-		getEnv("DB_NAME", "qubestr"),
-		getEnv("DB_SSLMODE", "disable"),
+		cfg.DBUser,
+		cfg.DBPassword,
+		cfg.DBHost,
+		cfg.DBPort,
+		cfg.DBName,
+		cfg.DBSSLMode,
 	)
 
 	db := postgresql.PostgresBackend{
-		DatabaseURL: dbURL,
+		DatabaseURL:      dbURL,
+		QueryLimit:       cfg.DBQueryLimit,
+		KeepRecentEvents: cfg.DBKeepRecentEvents,
 	}
-
-	queryLimitStr := getEnv("DB_QUERY_LIMIT", "100")
-	queryLimit, err := strconv.Atoi(queryLimitStr)
-	if err != nil {
-		log.Printf("Warning: Invalid DB_QUERY_LIMIT value '%s', using default 100. Error: %v", queryLimitStr, err)
-		queryLimit = 100
-	}
-	db.QueryLimit = queryLimit
-
-	keepRecentEventsStr := getEnv("DB_KEEP_RECENT_EVENTS", "true")
-	keepRecentEvents, err := strconv.ParseBool(keepRecentEventsStr)
-	if err != nil {
-		log.Printf("Warning: Invalid DB_KEEP_RECENT_EVENTS value '%s', using default true. Error: %v", keepRecentEventsStr, err)
-		keepRecentEvents = true
-	}
-	db.KeepRecentEvents = keepRecentEvents
 
 	if err := db.Init(); err != nil {
 		log.Fatalf("Failed to initialize database: %v", err)
@@ -69,15 +44,17 @@ func main() {
 	relay.CountEvents = append(relay.CountEvents, db.CountEvents)
 
 	// Relay information (NIP-11)
-	relay.Info.Name = "Qubestr: A Specialized Nostr Relay for HyperQube Network"
-	relay.Info.Description = "Supports HyperQube's custom events (kinds 33321 and 3333) for managing HyperQube nodes."
-	relay.Info.PubKey = getEnv("RELAY_ADMIN_PUBKEY", "")
+	relay.Info.Name = cfg.RelayName
+	relay.Info.Description = cfg.RelayDescription
+	relay.Info.PubKey = cfg.RelayPubKey
 	relay.Info.SupportedNIPs = []any{1, 11, 33}
 
+	h := handlers.New(cfg)
+
 	relay.RejectEvent = append(relay.RejectEvent,
-		handlers.ValidateKind,
-		handlers.ValidateHyperSignalEvent,
-		handlers.ValidateActionAckEvent,
+		h.ValidateKind,
+		h.ValidateHyperSignalEvent,
+		h.ValidateActionAckEvent,
 	)
 
 	mux := relay.Router()
@@ -87,9 +64,7 @@ func main() {
 <p>Specialized relay for hyperqube custom events (kinds 33321 and 3333)</p>`)
 	})
 
-	port := getEnv("PORT", "3334")
-	host := getEnv("HOST", "0.0.0.0")
-	listenAddr := fmt.Sprintf("%s:%s", host, port)
+	listenAddr := fmt.Sprintf("%s:%s", cfg.Host, cfg.Port)
 
 	fmt.Printf("Starting Qubestr relay on %s\n", listenAddr)
 	if err := http.ListenAndServe(listenAddr, relay); err != nil {

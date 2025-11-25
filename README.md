@@ -4,57 +4,41 @@ A specialized Nostr relay for the HyperQube Network.
 
 ## Overview
 
-Qubestr is a custom Nostr relay built using the [Khatru](https://github.com/fiatjaf/khatru) framework. It is designed to be a secure and reliable communication channel for the HyperQube network, a decentralized infrastructure management system.
+Qubestr is a custom Nostr relay built using the [Khatru](https://github.com/fiatjaf/khatru) framework. It is designed to be a secure and reliable communication channel between HyperCore One developers and the HyperQube network nodes.
 
 The relay exclusively handles two custom event kinds:
 - **HyperSignal (Kind 33321)**: Used by HC1 developers to broadcast commands to HyperQube nodes, such as software upgrades or network reboots.
-- **QubeManager (Kind 3333)**: Used by HyperQube nodes to report back the status (`success` or `failure`) of a command they have executed.
+- **Action Acknowledgement (Kind 3333)**: Used by HyperQube nodes to report back the status (`success` or `failure`) of a command they have executed.
 
-All interactions with this relay require NIP-42 authentication to ensure a secure and spam-resistant environment.
-
-For a detailed technical specification of these custom Nostr events, please see [hyperqube-events.md](./hyperqube-events.md).
+For a detailed technical specification of these custom Nostr events, please see [hyperqube-events.md](https://github.com/hypercore-one/hyperqube-events/blob/master/docs/hyperqube-events.md).
 
 ## Features
 
 ### Core Features
 - **Built with Khatru**: A high-performance, lightweight, and customizable relay framework.
 - **PostgreSQL Backend**: Uses a PostgreSQL database for robust and persistent event storage.
-- **Mandatory Authentication**: All connections must authenticate via NIP-42. Both publishing and reading events are protected.
 - **Dockerized**: Comes with `docker-compose.yml` for easy and reproducible deployment.
-- **Specialized Logic**: Contains strict validation rules tailored specifically for HyperQube network events.
+- **Specialized Logic**: Contains strict validation rules from the [hyperqube-events](https://github.com/hypercore-one/hyperqube-events) repository tailored specifically for HyperQube network events.
 
 ### Custom Event Support
 - **HyperSignal (Kind 33321)**: Events for broadcasting node management commands.
-- **QubeManager (Kind 3333)**: Events for nodes to report the status of executed commands.
+- **Action Acknowledgement (Kind 3333)**: Events for nodes to report the status of executed commands.
 
-### Content & Security Policies
+### Security Policy
 
-#### 1. **Strict Event Validation**
-- **HyperSignal (Kind 33321)**:
-    - Must be published by an authenticated and whitelisted pubkey from a HC1 developer (`AUTHORIZED_PUBKEYS`).
-    - Requires a `d` tag with the value `hyperqube`.
-    - Requires `version`, `hash`, `network`, and `action` tags.
-    - `action` must be either `upgrade` or `reboot`.
-    - If `action` is `reboot`, the `genesis_url` and `required_by` tags are also required.
-- **QubeManager (Kind 3333)**:
-    - Requires an `a` tag referencing the kind 33321 `HyperSignal` event it is responding to.
-    - Requires `version`, `network`, `action`, `status`, `node_id`, and `action_at` tags.
-    - `status` must be either `success` or `failure`.
-    - If `status` is `failure`, an `error` tag with a reason is required.
-
-#### 2. **Authentication**
-- **NIP-42 Required**: All clients must authenticate to read or write any events. The relay will send an `AUTH` challenge on connect.
-- **Permissioned Writing**: Only public keys defined in the `AUTHORIZED_PUBKEYS` environment variable can publish `HyperSignal` (kind 33321) events. This ensures that only trusted administrators can issue commands to the network.
+- Only public keys defined in the `AUTHORIZED_PUBKEYS` environment variable can publish `HyperSignal` (kind 33321) events. This ensures that only trusted HC1 developers can issue commands to the network.
 
 ## API Endpoints
 - **WebSocket**: `ws://localhost:3334`
 - **HTTP**: `http://localhost:3334` (Returns a simple HTML welcome page)
 
+> **Production Note**: For production deployments, you should use a reverse proxy (e.g., Nginx, Caddy) to provide SSL/TLS termination, enabling secure WebSocket connections (`wss://`) and HTTPS. This is required for web clients that only work over secure connections.
+
 ## Quick Start
 
 1.  **Clone the repository:**
     ```bash
-    git clone https://github.com/coinselor/qubestr.git
+    git clone https://github.com/hypercore-one/qubestr.git
     cd qubestr
     ```
 
@@ -68,14 +52,22 @@ For a detailed technical specification of these custom Nostr events, please see 
 3.  **Run with Docker Compose:**
     This is the recommended method for production.
     ```bash
-    docker-compose up --build -d
+    docker compose up --build -d
     ```
     The relay will be available at `ws://localhost:3334`.
+
+4.  **Updating the relay:**
+    When pulling updates from the repository, rebuild the Docker container from scratch:
+    ```bash
+    git pull
+    docker compose down
+    docker compose up --build -d
+    ```
 
 ## Development
 
 ### Prerequisites
-- Go (version 1.21 or higher)
+- Go (version 1.25 or higher)
 - Docker (for running PostgreSQL)
 - An understanding of the Nostr protocol.
 
@@ -83,7 +75,7 @@ For a detailed technical specification of these custom Nostr events, please see 
 
 1.  **Clone and enter the directory:**
     ```bash
-    git clone https://github.com/coinselor/qubestr.git
+    git clone https://github.com/hypercore-one/qubestr.git
     cd qubestr
     ```
 
@@ -95,7 +87,7 @@ For a detailed technical specification of these custom Nostr events, please see 
 3.  **Start a PostgreSQL database:**
     You can use the provided `docker-compose.yml` to start only the database:
     ```bash
-    docker-compose up -d postgres
+    docker compose up -d postgres
     ```
     Alternatively, run PostgreSQL locally.
 
@@ -112,14 +104,16 @@ For a detailed technical specification of these custom Nostr events, please see 
 qubestr/
 ├── cmd/
 │   └── qubestr/
-│       └── main.go       # Main application entry point & server setup
+│       └── main.go          # Main application entry point & server setup
 ├── internal/
+│   ├── config/
+│   │   └── config.go        # Configuration management
 │   └── handlers/
-│       └── validation.go   # All event validation logic
-├── .env.example        # Example environment variables
-├── go.mod              # Go module definition
-├── Dockerfile          # Container definition
-└── docker-compose.yml  # Docker composition for relay and database
+│       └── handlers.go      # Event validation handlers
+├── .env.example             # Example environment variables
+├── go.mod                   # Go module definition
+├── Dockerfile               # Container definition
+└── docker-compose.yml       # Docker composition for relay and database
 ```
 
 ### Configuration
@@ -140,76 +134,16 @@ The relay is configured via environment variables loaded from a `.env` file.
 | `DB_QUERY_LIMIT`| The default query limit for event requests. | `100` |
 | `DB_KEEP_RECENT_EVENTS`| Whether to keep an in-memory cache of recent events. | `false` |
 
-## API Examples
+## Custom Kind Events
 
-The examples below provide a quick overview. For the complete specification, including all required tags and validation rules, please refer to [hyperqube-events.md](./hyperqube-events.md).
+The custom kind events supported by this relay are:
 
-### Publish a `HyperSignal` Event (Kind 33321)
-This event signals to nodes on the `hqz` network to upgrade to version `0.0.9`.
+- `HyperSignal` (Kind 33321)
+- `Action Acknowledgement` (Kind 3333)
 
-#### Upgrade Action
-```json
-{  
-  "id": "32-bytes lowercase hex-encoded sha256 of serialized event data",  
-  "pubkey": "32-bytes lowercase hex-encoded public key of dev",  
-  "created_at": 1703980800,  
-  "kind": 33321,  
-  "tags": [  
-    ["d", "hyperqube"],  
-    ["version", "v0.0.9"],
-    ["hash", "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2"],    
-    ["network", "hqz"],  
-    ["action", "upgrade"]
-  ],  
-  "content": "[hypersignal] A HyperQube upgrade has been released. Please update binary to version v0.0.9.",  
-  "sig": "64-bytes lowercase hex signature"  
-}
-```
+For the complete specification, including all required tags and validation rules, please refer to [hyperqube-events.md](https://github.com/hypercore-one/hyperqube-events/blob/master/docs/hyperqube-events.md).
 
-#### Reboot Action
-```json
-{  
-  "id": "32-bytes lowercase hex-encoded sha256 of serialized event data",  
-  "pubkey": "32-bytes lowercase hex-encoded public key of hc1 dev",  
-  "created_at": 1703980800,  
-  "kind": 33321,  
-  "tags": [  
-    ["d", "hyperqube"],  
-    ["version", "v0.0.9"],
-    ["hash", "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2"],
-    ["network", "hqz"],  
-    ["action", "reboot"],  
-    ["genesis_url", "https://example.com/path/to/genesis.json"],  
-    ["required_by", "1704067200"]  
-  ],  
-  "content": "[hypersignal] A HyperQube reboot for version v0.0.9 has been scheduled. Please reboot by 2024-01-01T00:00:00Z.",  
-  "sig": "64-bytes lowercase hex signature"  
-}
-```
 
-### Publish a `QubeManager` Event (Kind 3333)
-This event reports a successful `upgrade` action from a specific node.
-
-```json
-{  
-  "id": "32-bytes lowercase hex-encoded sha256 of serialized event data",   
-  "pubkey": "32-bytes lowercase hex-encoded public key of qube-managed node",  
-  "created_at": 1703984400,  
-  "kind": 3333,  
-  "tags": [  
-    ["a", "33321:hc1-dev-pubkey-hex:hyperqube", "wss://relay1.hypercore.one"],  
-    ["p", "hc1-dev-pubkey-hex", "wss://relay1.hypercore.one"],  
-    ["version", "v0.0.9"],  
-    ["network", "hqz"],  
-    ["action", "upgrade"],    
-    ["status", "success"],
-    ["node_id", "node-unique-identifier"],    
-    ["action_at", "1703984400"]  
-  ],  
-  "content": "[qube-manager] The upgrade to version <version> has been successful.",  
-  "sig": "64-bytes lowercase hex signature"  
-}
-```
 
 ## Contributing
 
